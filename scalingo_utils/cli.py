@@ -1,20 +1,105 @@
 """Command-line interface: arguments, configuration and exit status."""
 
 import argparse
+import os
+from collections.abc import Callable
 
-from . import __version__
+from . import __version__, deploy, rules
+from .api import Client
+from .config import load_config
+from .console import note
+from .errors import ScalingoError, UsageError
+
+EXIT_USAGE = 2
+EXIT_INTERRUPTED = 130
+
+EPILOG = """\
+environment:
+  SCALINGO_API_TOKEN_FILE  file holding the API token on one line, readable
+                           by you only (default: ~/.config/scalingo/api-token)
+  SCALINGO_REGION          osc-fr1 (default) or osc-secnum-fr1
+  SCALINGO_API_URL         default: https://api.$SCALINGO_REGION.scalingo.com
+  SCALINGO_AUTH_URL        default: https://auth.scalingo.com
+
+API token:
+  An ordinary Scalingo API token (tk-us-...), created in the Scalingo
+  dashboard on the API tokens page of your profile. It can do everything
+  its user can do. To limit that, create a separate Scalingo user that is a
+  collaborator on the needed apps only, and create the token as that user.
+
+exit status:
+  0 success, 1 failure, 2 usage or configuration error,
+  3 deploy: still running when --timeout passed, 130 interrupted
+"""
+
+
+DEPLOY_DESCRIPTION = """\
+Pack one commit of the git repository in the current directory with git
+archive, upload it to Scalingo, start an archive deployment and wait for
+the result. Uncommitted changes, untracked files, submodules and Git LFS
+contents are not deployed. On failure, the end of the build output is
+shown. The deployment ID is printed on stdout; progress goes to stderr.
+"""
+
+
+def checked(rule: rules.Rule, what: str) -> Callable[[str], str]:
+    """An argparse type that accepts only values the rule accepts."""
+    def parse(value: str) -> str:
+        if not rule.accepts(value):
+            raise argparse.ArgumentTypeError(f"invalid {what}: {value!r}")
+        return value
+    return parse
+
+
+def integer(low: int, high: int) -> Callable[[str], int]:
+    def parse(value: str) -> int:
+        if not rules.DECIMAL.accepts(value) or not low <= int(value) <= high:
+            raise argparse.ArgumentTypeError(f"must be a whole number from {low} to {high}")
+        return int(value)
+    return parse
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="scalingo-utils",
         description="Tools for Scalingo apps that use only the Scalingo HTTP API.",
-    )
+        epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--version", action="version",
                         version=f"%(prog)s {__version__}")
+    commands = parser.add_subparsers(title="commands", metavar="COMMAND", required=True)
+    app_name = checked(rules.APP_NAME, "app name")
+
+    deploy_parser = commands.add_parser(
+        "deploy", help="deploy a commit of the current git repository",
+        description=DEPLOY_DESCRIPTION,
+        epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter)
+    deploy_parser.add_argument("app", metavar="APP", type=app_name,
+                               help="name of the Scalingo app")
+    deploy_parser.add_argument("ref", metavar="REF", nargs="?", default="HEAD",
+                               type=checked(rules.GIT_REF, "git revision"),
+                               help="branch, tag or commit to deploy (default: HEAD)")
+    deploy_parser.add_argument("--no-wait", action="store_true",
+                               help="exit once the deployment has started")
+    deploy_parser.add_argument("-t", "--timeout", metavar="SECONDS",
+                               type=integer(60, 86400), default=deploy.DEFAULT_TIMEOUT,
+                               help="how long to wait for the result, 60 to 86400 "
+                                    "(default: %(default)s); the deployment "
+                                    "continues after it")
+    deploy_parser.set_defaults(command=lambda client, args: deploy.run(
+        client, args.app, args.ref, wait=not args.no_wait, timeout=args.timeout))
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    build_parser().parse_args(argv)
-    return 0
+    args = build_parser().parse_args(argv)
+    try:
+        client = Client(load_config(os.environ))
+        return args.command(client, args)
+    except UsageError as err:
+        note(f"error: {err}")
+        return EXIT_USAGE
+    except ScalingoError as err:
+        note(f"error: {err}")
+        return 1
+    except KeyboardInterrupt:
+        return EXIT_INTERRUPTED

@@ -16,6 +16,34 @@ or `python3 -m pip install --user .`. Both install a `scalingo-utils`
 command. Without installing, run `python3 -m scalingo_utils` from this
 directory.
 
+## Deploy
+
+```
+scalingo-utils deploy [--no-wait] [--timeout SECONDS] APP [REF]
+```
+
+Deploys one commit of the git repository in the current directory: `REF`,
+a branch, tag or commit (default: `HEAD`). The commit is packed with
+`git archive`, uploaded to Scalingo and deployed as an archive; then the
+command waits for the result and, if the build fails, shows the end of its
+output. Uncommitted changes, untracked files, submodules and Git LFS
+contents are not deployed; the command warns when they exist.
+
+The deployment ID is printed on stdout; progress goes to stderr. Exit
+status: 0 deployed, 1 failed, 2 usage or configuration error, 3 still
+running when `--timeout` (default: 1800 seconds) passed. Neither the
+timeout nor Ctrl-C stops the deployment itself.
+
+```
+scalingo-utils deploy my-app
+scalingo-utils deploy my-app v1.4.2
+SCALINGO_REGION=osc-secnum-fr1 scalingo-utils deploy my-app
+```
+
+The token's user needs a role on the app that may deploy. Scalingo's
+"Limited Collaborator" role may not be enough; use "Collaborator" if
+starting the deployment fails with HTTP 403.
+
 ## API token
 
 The tools authenticate with an ordinary Scalingo API token (it starts with

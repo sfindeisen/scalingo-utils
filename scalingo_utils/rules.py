@@ -40,6 +40,16 @@ SIGNED_URL = _rule(r"\Ahttps://[A-Za-z0-9._~:/?#@!$&'()*+,;=%-]+\Z", 9, 4096)
 # Retry-After in seconds; the HTTP-date form is not used.
 RETRY_AFTER = _rule(r"\A[0-9]+\Z", 1, 5)
 DECIMAL = _rule(r"\A[1-9][0-9]*\Z", 1, 6)
+# Any git revision that cannot be taken for an option.
+GIT_REF = _rule(r"\A[^-\s\x00-\x1f\x7f][^\s\x00-\x1f\x7f]*\Z", 1, 255)
+# A full SHA-1 or SHA-256 commit ID, as printed by git rev-parse.
+COMMIT_ID = _rule(r"\A(?:[0-9a-f]{40}|[0-9a-f]{64})\Z", 40, 64)
+DEPLOYMENT_ID = _rule(r"\A[A-Za-z0-9-]+\Z", 1, 64)
+DEPLOYMENT_STATUS = _rule(r"\A[a-z]+(?:-[a-z]+)*\Z", 1, 32)
+
+# A .gitattributes line that routes files through Git LFS. Bounded by
+# whitespace or line ends; used with search().
+LFS_ATTRIBUTE = re.compile(r"(?:^|[ \t])filter=lfs(?:[ \t]|$)", re.MULTILINE)
 
 # Terminal escape sequences, and control characters other than tab and
 # newline. A scanning pattern for re.sub, not a validation rule.

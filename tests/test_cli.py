@@ -1,18 +1,75 @@
 import contextlib
 import io
+import os
 import unittest
+from pathlib import Path
+from unittest import mock
 
 from scalingo_utils import __version__
-from scalingo_utils.cli import main
+from scalingo_utils.cli import EXIT_USAGE, main
+
+from .fake_scalingo import API, APP, AUTH, DEPLOYMENT, TOKEN, FakeScalingo, GitRepoTestCase
 
 
-class VersionTest(unittest.TestCase):
+def run(argv):
+    """Run main; return (exit status, stdout, stderr)."""
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            status = main(argv)
+        except SystemExit as exit_:
+            status = exit_.code
+    return status, out.getvalue(), err.getvalue()
+
+
+class ArgumentsTest(unittest.TestCase):
     def test_prints_version(self):
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as exit_:
-            main(["--version"])
-        self.assertEqual(exit_.exception.code, 0)
-        self.assertEqual(out.getvalue(), f"scalingo-utils {__version__}\n")
+        self.assertEqual(run(["--version"])[:2], (0, f"scalingo-utils {__version__}\n"))
+
+    def test_help_documents_environment(self):
+        status, out, _ = run(["deploy", "--help"])
+        self.assertEqual(status, 0)
+        self.assertIn("SCALINGO_API_TOKEN_FILE", out)
+
+    def test_rejects_bad_arguments(self):
+        for argv in [[], ["deploy"], ["deploy", "My_App"], ["deploy", APP, "--", "-x"],
+                     ["deploy", "--timeout", "59", APP], ["deploy", "--timeout", "1e3", APP],
+                     ["deploy", APP, "a", "b"], ["bogus"]]:
+            with self.subTest(argv=argv):
+                self.assertEqual(run(argv)[0], EXIT_USAGE)
+
+
+class MainTest(GitRepoTestCase):
+    def setUp(self):
+        super().setUp()
+        token_file = Path(self.repo, ".git", "api-token")
+        token_file.write_text(TOKEN + "\n")
+        token_file.chmod(0o600)
+        environment = mock.patch.dict(os.environ, {
+            "SCALINGO_API_TOKEN_FILE": str(token_file),
+            "SCALINGO_API_URL": API, "SCALINGO_AUTH_URL": AUTH})
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.token_file = token_file
+
+    def test_deploy(self):
+        with mock.patch("scalingo_utils.api.send", FakeScalingo()):
+            self.assertEqual(run(["deploy", "--no-wait", APP])[:2], (0, f"{DEPLOYMENT}\n"))
+
+    def test_configuration_error(self):
+        self.token_file.chmod(0o644)
+        fake = FakeScalingo()
+        with mock.patch("scalingo_utils.api.send", fake):
+            status, _, err = run(["deploy", APP])
+        self.assertEqual(status, EXIT_USAGE)
+        self.assertIn("chmod 600", err)
+        self.assertEqual(fake.requests, [])
+
+    def test_failure(self):
+        with mock.patch("scalingo_utils.api.send", FakeScalingo()):
+            status, _, err = run(["deploy", "other-app"])
+        self.assertEqual(status, 1)
+        self.assertIn("HTTP 404", err)
 
 
 if __name__ == "__main__":

@@ -46,6 +46,22 @@ CASES = {
         ["1", "60", "100000"],
         ["", "0", "060", "-1", "1e3", " 60", "1234567"],
     ),
+    "GIT_REF": (
+        ["HEAD", "v1.2.3", "feature/x", "HEAD~2", "master@{1}", "0123abc"],
+        ["", "-x", "--output=x", "a b", "a\tb", "a\nb", "r" * 256],
+    ),
+    "COMMIT_ID": (
+        ["0" * 40, "f" * 64],
+        ["0" * 39, "0" * 41, "A" * 40, "g" * 40, "0" * 40 + "\n"],
+    ),
+    "DEPLOYMENT_ID": (
+        ["dep-42", "123e4567-e89b-12d3-a456-426655440000"],
+        ["", "../x", "a/b", "a b", "d" * 65],
+    ),
+    "DEPLOYMENT_STATUS": (
+        ["success", "building", "build-error", "crashed-error"],
+        ["Success", "build_error", "-error", "error-", "build error", ""],
+    ),
 }
 
 
@@ -59,6 +75,15 @@ class RulesTest(unittest.TestCase):
             for value in bad:
                 with self.subTest(rule=name, value=value):
                     self.assertFalse(rule.accepts(value))
+
+    def test_lfs_attribute(self):
+        for line in ["*.psd filter=lfs diff=lfs merge=lfs -text", "big filter=lfs",
+                     "a\nb filter=lfs\nc"]:
+            with self.subTest(line=line):
+                self.assertIsNotNone(rules.LFS_ATTRIBUTE.search(line))
+        for line in ["a filter=lfsx", "a xfilter=lfs", "a filter=lfs-old", "a diff=lfs"]:
+            with self.subTest(line=line):
+                self.assertIsNone(rules.LFS_ATTRIBUTE.search(line))
 
     def test_printable_strips_escapes_and_controls(self):
         self.assertEqual(printable("\x1b[1;31mred\x1b[0m \x1b[?25l[plain]\r\n"),
