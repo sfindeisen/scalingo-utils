@@ -44,6 +44,23 @@ The token's user needs a role on the app that may deploy. Scalingo's
 "Limited Collaborator" role may not be enough; use "Collaborator" if
 starting the deployment fails with HTTP 403.
 
+## Logs
+
+```
+scalingo-utils logs [-n N] [--filter FILTER] APP
+```
+
+Prints the `N` most recent log lines of the app (default: 100, up to
+100000), with terminal escape sequences removed. `--filter` keeps the lines
+of one container (`web-1`), one container type (`web`) or of the types that
+match a simple pattern (`web|worker`). Following new lines as they come is
+not supported.
+
+```
+scalingo-utils logs -n 2000 my-app > my-app.log
+scalingo-utils logs --filter web my-app | less
+```
+
 ## API token
 
 The tools authenticate with an ordinary Scalingo API token (it starts with

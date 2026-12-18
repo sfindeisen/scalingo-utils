@@ -20,6 +20,8 @@ DOWNLOAD_URL = "https://api.test.invalid/v1/sources/src-1?token=down-1"
 APP = "demo-app"
 DEPLOYMENT = "dep-42"
 BUILD_OUTPUT = b"-----> Building\n\x1b[1;31mboom\x1b[0m\n-----> Build failed\n"
+LOGS_URL = "https://logs.test.invalid/apps/demo-app/logs?token=log-1"
+LOG_LINES = b"2026-12-18 web-1 started\n2026-12-18 web-1 \x1b[31merror\x1b[0m\n"
 CONFIG = Config("osc-fr1", API, AUTH, TOKEN)
 
 
@@ -41,6 +43,7 @@ class FakeScalingo:
         self.requests: list[Request] = []
         self.sources_answer = {"source": {"upload_url": UPLOAD_URL,
                                           "download_url": DOWNLOAD_URL}}
+        self.logs_answer = {"logs_url": LOGS_URL}
         self.uploaded = None
         self.deployment_request = None
 
@@ -54,6 +57,8 @@ class FakeScalingo:
         if request.url == UPLOAD_URL and request.method == "PUT":
             self.uploaded = request.body
             return answer(200)
+        if request.url.startswith(LOGS_URL.partition("?")[0] + "?") and request.method == "GET":
+            return Response(200, {}, LOG_LINES)
         if request.headers.get("Authorization") != f"Bearer {BEARER}":
             return answer(401, {"error": "unauthorized"})
         route = (request.method, request.url.removeprefix(API))
@@ -66,6 +71,8 @@ class FakeScalingo:
             return self._status()
         if route == ("GET", f"/v1/apps/{APP}/deployments/{DEPLOYMENT}/output"):
             return Response(200, {}, BUILD_OUTPUT)
+        if route == ("GET", f"/v1/apps/{APP}/logs"):
+            return answer(200, self.logs_answer)
         return answer(404, {"error": "not found"})
 
     def _status(self) -> Response:

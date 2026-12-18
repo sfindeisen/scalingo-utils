@@ -2,9 +2,10 @@
 
 import argparse
 import os
+import sys
 from collections.abc import Callable
 
-from . import __version__, deploy, rules
+from . import __version__, deploy, logs, rules
 from .api import Client
 from .config import load_config
 from .console import note
@@ -39,6 +40,12 @@ archive, upload it to Scalingo, start an archive deployment and wait for
 the result. Uncommitted changes, untracked files, submodules and Git LFS
 contents are not deployed. On failure, the end of the build output is
 shown. The deployment ID is printed on stdout; progress goes to stderr.
+"""
+
+LOGS_DESCRIPTION = """\
+Print the most recent log lines of an app on stdout, with terminal escape
+sequences removed. Following new lines as they come (like tail -f) is not
+supported.
 """
 
 
@@ -87,6 +94,24 @@ def build_parser() -> argparse.ArgumentParser:
                                     "continues after it")
     deploy_parser.set_defaults(command=lambda client, args: deploy.run(
         client, args.app, args.ref, wait=not args.no_wait, timeout=args.timeout))
+
+    logs_parser = commands.add_parser(
+        "logs", help="print the most recent log lines of an app",
+        description=LOGS_DESCRIPTION,
+        epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter)
+    logs_parser.add_argument("app", metavar="APP", type=app_name,
+                             help="name of the Scalingo app")
+    logs_parser.add_argument("-n", "--lines", metavar="N",
+                             type=integer(1, logs.MAX_LINES), default=logs.DEFAULT_LINES,
+                             help=f"how many lines, 1 to {logs.MAX_LINES} "
+                                  "(default: %(default)s)")
+    logs_parser.add_argument("--filter", metavar="FILTER",
+                             type=checked(rules.LOG_FILTER, "filter"),
+                             help="only lines of one container (web-1), one "
+                                  "container type (web), or types matching a "
+                                  "simple pattern (web|worker)")
+    logs_parser.set_defaults(command=lambda client, args: logs.run(
+        client, args.app, args.lines, args.filter))
     return parser
 
 
@@ -103,3 +128,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     except KeyboardInterrupt:
         return EXIT_INTERRUPTED
+    except BrokenPipeError:
+        # The reader went away, as with "| head"; say nothing more on stdout.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 1

@@ -34,7 +34,9 @@ class ArgumentsTest(unittest.TestCase):
     def test_rejects_bad_arguments(self):
         for argv in [[], ["deploy"], ["deploy", "My_App"], ["deploy", APP, "--", "-x"],
                      ["deploy", "--timeout", "59", APP], ["deploy", "--timeout", "1e3", APP],
-                     ["deploy", APP, "a", "b"], ["bogus"]]:
+                     ["deploy", APP, "a", "b"], ["bogus"], ["logs"],
+                     ["logs", "-n", "0", APP], ["logs", "-n", "100001", APP],
+                     ["logs", "--filter", "web worker", APP]]:
             with self.subTest(argv=argv):
                 self.assertEqual(run(argv)[0], EXIT_USAGE)
 
@@ -55,6 +57,12 @@ class MainTest(GitRepoTestCase):
     def test_deploy(self):
         with mock.patch("scalingo_utils.api.send", FakeScalingo()):
             self.assertEqual(run(["deploy", "--no-wait", APP])[:2], (0, f"{DEPLOYMENT}\n"))
+
+    def test_logs(self):
+        with mock.patch("scalingo_utils.api.send", FakeScalingo()):
+            status, out, _ = run(["logs", "-n", "5", APP])
+        self.assertEqual(status, 0)
+        self.assertIn("web-1 started", out)
 
     def test_configuration_error(self):
         self.token_file.chmod(0o644)

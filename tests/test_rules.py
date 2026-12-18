@@ -58,6 +58,10 @@ CASES = {
         ["dep-42", "123e4567-e89b-12d3-a456-426655440000"],
         ["", "../x", "a/b", "a b", "d" * 65],
     ),
+    "LOG_FILTER": (
+        ["web", "web-1", "web|worker", "worker.*"],
+        ["", "web worker", "web\tworker", "web\n", "caf\u00e9", "w" * 101],
+    ),
     "DEPLOYMENT_STATUS": (
         ["success", "building", "build-error", "crashed-error"],
         ["Success", "build_error", "-error", "error-", "build error", ""],

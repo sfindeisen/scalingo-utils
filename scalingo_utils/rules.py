@@ -46,6 +46,9 @@ GIT_REF = _rule(r"\A[^-\s\x00-\x1f\x7f][^\s\x00-\x1f\x7f]*\Z", 1, 255)
 COMMIT_ID = _rule(r"\A(?:[0-9a-f]{40}|[0-9a-f]{64})\Z", 40, 64)
 DEPLOYMENT_ID = _rule(r"\A[A-Za-z0-9-]+\Z", 1, 64)
 DEPLOYMENT_STATUS = _rule(r"\A[a-z]+(?:-[a-z]+)*\Z", 1, 32)
+# A log filter for Scalingo: a container name or type, or a simple pattern
+# such as "web|worker" that Scalingo evaluates. Printable ASCII, no spaces.
+LOG_FILTER = _rule(r"\A[!-~]+\Z", 1, 100)
 
 # A .gitattributes line that routes files through Git LFS. Bounded by
 # whitespace or line ends; used with search().
