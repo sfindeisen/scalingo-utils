@@ -29,6 +29,7 @@ def run(client: Client, app: str, ref: str, *, wait: bool = True,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic) -> int:
     commit = resolve_commit(ref)
+    warn_about_uncommitted_changes(commit)
     warn_about_content(commit)
     archive = pack(commit)
     if dry_run:
@@ -82,17 +83,20 @@ def simulate(client: Client, app: str, commit: str, archive: bytes,
     return 0
 
 
-def git(*args: str) -> subprocess.CompletedProcess[bytes]:
+def git(*args: str, repo: str | None = None) -> subprocess.CompletedProcess[bytes]:
+    """Run git in repo, or in the current directory."""
+    location = [] if repo is None else ["-C", repo]
     try:
-        return subprocess.run(["git", *args], capture_output=True, check=False)
+        return subprocess.run(["git", *location, *args], capture_output=True, check=False)
     except FileNotFoundError as err:
         raise UsageError("git is not installed") from err
 
 
-def resolve_commit(ref: str) -> str:
-    if git("rev-parse", "--git-dir").returncode != 0:
+def resolve_commit(ref: str, repo: str | None = None) -> str:
+    if git("rev-parse", "--git-dir", repo=repo).returncode != 0:
         raise UsageError("not inside a git repository")
-    result = git("rev-parse", "--verify", "--quiet", "--end-of-options", f"{ref}^{{commit}}")
+    result = git("rev-parse", "--verify", "--quiet", "--end-of-options", f"{ref}^{{commit}}",
+                 repo=repo)
     commit = result.stdout.decode("ascii", "replace").strip()
     if result.returncode != 0:
         raise UsageError(f"not a commit: {ref!r}")
@@ -101,23 +105,26 @@ def resolve_commit(ref: str) -> str:
     return commit
 
 
-def warn_about_content(commit: str) -> None:
-    """Point out what the archive will lack."""
+def warn_about_uncommitted_changes(commit: str) -> None:
     head = git("rev-parse", "--verify", "--quiet", "HEAD").stdout.decode("ascii", "replace")
     if (head.strip() == commit
             and git("status", "--porcelain", "--untracked-files=no").stdout.strip()):
         note("note: uncommitted changes are not deployed")
-    if git("cat-file", "-e", f"{commit}:.gitmodules").returncode == 0:
+
+
+def warn_about_content(commit: str, repo: str | None = None) -> None:
+    """Point out what the archive of the commit will lack."""
+    if git("cat-file", "-e", f"{commit}:.gitmodules", repo=repo).returncode == 0:
         note("warning: git submodules are not included in the archive")
-    attributes = git("cat-file", "-p", f"{commit}:.gitattributes")
+    attributes = git("cat-file", "-p", f"{commit}:.gitattributes", repo=repo)
     if (attributes.returncode == 0
             and rules.LFS_ATTRIBUTE.search(attributes.stdout.decode("utf-8", "replace"))):
         note("warning: Git LFS files are archived as pointer files")
 
 
-def pack(commit: str) -> bytes:
+def pack(commit: str, repo: str | None = None) -> bytes:
     """Scalingo wants a gzipped tarball with one top-level directory."""
-    result = git("archive", "--format=tar.gz", "--prefix=app/", commit)
+    result = git("archive", "--format=tar.gz", "--prefix=app/", commit, repo=repo)
     if result.returncode != 0:
         raise ScalingoError("git archive failed: "
                             + printable(result.stderr.decode("utf-8", "replace")).strip())
