@@ -5,7 +5,7 @@ import os
 import sys
 from collections.abc import Callable
 
-from . import __version__, deploy, logs, rules
+from . import __version__, deploy, logs, rules, show_config
 from .api import Client
 from .config import load_config
 from .console import note
@@ -41,6 +41,13 @@ archive, upload it to Scalingo, start an archive deployment and wait for
 the result. Uncommitted changes, untracked files, submodules and Git LFS
 contents are not deployed. On failure, the end of the build output is
 shown. The deployment ID is printed on stdout; progress goes to stderr.
+"""
+
+SHOW_CONFIG_DESCRIPTION = """\
+Show each setting, where it comes from (an environment variable, the token
+file or the default) and what is wrong with it. Tokens are shown by their
+first and last characters only. Nothing is sent over the network. The exit
+status is 2 if a setting is unusable.
 """
 
 LOGS_DESCRIPTION = """\
@@ -113,6 +120,12 @@ def build_parser() -> argparse.ArgumentParser:
                                   "simple pattern (web|worker)")
     logs_parser.set_defaults(command=lambda args: logs.run(
         connect(), args.app, args.lines, args.filter))
+
+    show_config_parser = commands.add_parser(
+        "show-config", help="show the settings and where they come from",
+        description=SHOW_CONFIG_DESCRIPTION,
+        epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter)
+    show_config_parser.set_defaults(command=lambda args: show_config.run(os.environ))
     return parser
 
 

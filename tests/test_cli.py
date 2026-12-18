@@ -64,6 +64,12 @@ class MainTest(GitRepoTestCase):
         self.assertEqual(status, 0)
         self.assertIn("web-1 started", out)
 
+    def test_show_config_needs_no_valid_configuration(self):
+        self.token_file.chmod(0o644)
+        status, out, _ = run(["show-config"])
+        self.assertEqual(status, EXIT_USAGE)
+        self.assertIn("chmod 600", out)
+
     def test_configuration_error(self):
         self.token_file.chmod(0o644)
         fake = FakeScalingo()

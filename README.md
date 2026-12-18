@@ -61,6 +61,24 @@ scalingo-utils logs -n 2000 my-app > my-app.log
 scalingo-utils logs --filter web my-app | less
 ```
 
+## Show the configuration
+
+```
+scalingo-utils show-config
+```
+
+Lists each setting, its value and where it comes from: an environment
+variable, the token file or the default. Tokens are shown by their first and
+last characters only. Nothing is sent over the network. The exit status is
+2 if a setting is unusable, for example a token file that others can read.
+
+```
+region     osc-fr1                           default
+API URL    https://api.osc-fr1.scalingo.com  default
+auth URL   https://auth.scalingo.com         default
+API token  tk-us-...Xy7Q                     file /home/me/.config/scalingo/api-token
+```
+
 ## API token
 
 The tools authenticate with an ordinary Scalingo API token (it starts with
