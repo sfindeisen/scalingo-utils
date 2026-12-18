@@ -1,13 +1,17 @@
 """The deploy command: pack one commit with git archive, upload it to
 Scalingo, start an archive deployment and wait for its result."""
 
+import base64
 import io
+import os
 import random
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 from collections.abc import Callable
+from dataclasses import dataclass, field
 
 from . import rules
 from .api import MAX_TEXT_BYTES, Client, string_field
@@ -19,19 +23,32 @@ POLL_INTERVAL = 5        # seconds between status checks
 MAX_BACKOFF = 60         # seconds, cap for retry delays and Retry-After
 MAX_POLL_FAILURES = 8    # transient errors in a row before giving up
 OUTPUT_TAIL_LINES = 40
+FETCH_TIMEOUT = 600      # seconds for fetching a commit from GitLab
+# Protocols git may use to fetch from GitLab; the tests use "file".
+GITLAB_PROTOCOLS = "https"
+# Variables that could change where git sends the deploy token, prompt for
+# credentials, or log them.
+_UNSAFE_GIT_VARIABLES = ("GIT_CONFIG", "GIT_TRACE", "GIT_CURL_VERBOSE",
+                         "GIT_ASKPASS", "SSH_ASKPASS")
 
 EXIT_FAILED = 1
 EXIT_TIMEOUT = 3
 
 
+@dataclass(frozen=True)
+class GitLabSource:
+    """A GitLab repository, and the deploy token that may read it."""
+    url: str
+    user: str
+    token: str = field(repr=False)
+
+
 def run(client: Client, app: str, ref: str, *, wait: bool = True,
         timeout: int = DEFAULT_TIMEOUT, dry_run: bool = False,
+        gitlab: GitLabSource | None = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic) -> int:
-    commit = resolve_commit(ref)
-    warn_about_uncommitted_changes(commit)
-    warn_about_content(commit)
-    archive = pack(commit)
+    commit, archive = prepare(ref, gitlab)
     if dry_run:
         return simulate(client, app, commit, archive, wait, timeout)
 
@@ -83,13 +100,71 @@ def simulate(client: Client, app: str, commit: str, archive: bytes,
     return 0
 
 
-def git(*args: str, repo: str | None = None) -> subprocess.CompletedProcess[bytes]:
+def prepare(ref: str, gitlab: GitLabSource | None) -> tuple[str, bytes]:
+    """Resolve ref in the local repository, or fetch it from GitLab, and
+    return the commit ID and the archive to deploy."""
+    if gitlab is None:
+        commit = resolve_commit(ref)
+        warn_about_uncommitted_changes(commit)
+        warn_about_content(commit)
+        return commit, pack(commit)
+    with tempfile.TemporaryDirectory(prefix="scalingo-utils-") as repo:
+        commit = fetch_from_gitlab(gitlab, ref, repo)
+        warn_about_content(commit, repo)
+        return commit, pack(commit, repo)
+
+
+def fetch_from_gitlab(source: GitLabSource, ref: str, repo: str) -> str:
+    """Fetch only the commit at ref into a new bare repository."""
+    if git("init", "--quiet", "--bare", repo).returncode != 0:
+        raise ScalingoError(f"cannot create a git repository in {repo}")
+    note(f"fetching {ref} from {source.url}")
+    result = git("fetch", "--quiet", "--depth=1", "--no-tags", "--end-of-options",
+                 source.url, ref, repo=repo, env=gitlab_environment(source),
+                 timeout=FETCH_TIMEOUT)
+    if result.returncode != 0:
+        # A rejected token shows up as git failing to prompt for a username.
+        raise ScalingoError(
+            f"fetching {ref!r} from {source.url} failed; check the URL, the ref, "
+            "and that the deploy token is valid and has the read_repository scope:\n"
+            + printable(result.stderr.decode("utf-8", "replace")).strip())
+    return resolve_commit("FETCH_HEAD", repo)
+
+
+def gitlab_environment(source: GitLabSource) -> dict[str, str]:
+    """The environment for fetching from GitLab. The deploy token travels in
+    an HTTP header set through the environment, which, unlike the command
+    line, other users cannot read. Your git configuration, credential
+    helpers, prompts, tracing and redirects are left out, so that the token
+    goes to the given URL only."""
+    env = {name: value for name, value in os.environ.items()
+           if not name.startswith(_UNSAFE_GIT_VARIABLES)}
+    basic = base64.b64encode(f"{source.user}:{source.token}".encode()).decode()
+    env.update({
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_ALLOW_PROTOCOL": GITLAB_PROTOCOLS,
+        "GIT_CONFIG_COUNT": "2",
+        "GIT_CONFIG_KEY_0": "http.extraHeader",
+        "GIT_CONFIG_VALUE_0": f"Authorization: Basic {basic}",
+        "GIT_CONFIG_KEY_1": "http.followRedirects",
+        "GIT_CONFIG_VALUE_1": "false",
+    })
+    return env
+
+
+def git(*args: str, repo: str | None = None, env: dict[str, str] | None = None,
+        timeout: float | None = None) -> subprocess.CompletedProcess[bytes]:
     """Run git in repo, or in the current directory."""
     location = [] if repo is None else ["-C", repo]
     try:
-        return subprocess.run(["git", *location, *args], capture_output=True, check=False)
+        return subprocess.run(["git", *location, *args], capture_output=True, check=False,
+                              env=env, timeout=timeout)
     except FileNotFoundError as err:
         raise UsageError("git is not installed") from err
+    except subprocess.TimeoutExpired as err:
+        raise ScalingoError(f"git {args[0]} took longer than {timeout}s") from err
 
 
 def resolve_commit(ref: str, repo: str | None = None) -> str:

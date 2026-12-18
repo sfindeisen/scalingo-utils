@@ -58,6 +58,23 @@ CASES = {
         ["dep-42", "123e4567-e89b-12d3-a456-426655440000"],
         ["", "../x", "a/b", "a b", "d" * 65],
     ),
+    "GITLAB_REPO_URL": (
+        ["https://gitlab.com/group/project.git", "https://git.example.com:8443/a/b/c",
+         "https://gitlab.com/my_group/my.project"],
+        ["http://gitlab.com/group/project.git", "https://gitlab.com",
+         "https://gitlab.com/", "https://user:pw@gitlab.com/g/p.git",
+         "https://gitlab.com/g/../p.git", "https://gitlab.com/g/./p",
+         "https://gitlab.com/g/p.git?x=1", "https://gitlab.com/g p/x",
+         "https://gitlab.com//g/p", "file:///srv/git/p.git"],
+    ),
+    "GITLAB_USER": (
+        ["gitlab+deploy-token-42", "deployer", "my.deploy_user"],
+        ["", "+x", "-x", "user name", "user:x", "user\n"],
+    ),
+    "GITLAB_TOKEN": (
+        ["gldt-0123456789abcdefABCD", "abcdefgh12345678"],
+        ["short", "gldt-0123 456789", "gldt-abc:def0", "gldt-0123456789\n"],
+    ),
     "LOG_FILTER": (
         ["web", "web-1", "web|worker", "worker.*"],
         ["", "web worker", "web\tworker", "web\n", "caf\u00e9", "w" * 101],

@@ -1,6 +1,7 @@
 """The show-config command: list each setting, where it comes from and what
 is wrong with it. Nothing is sent over the network."""
 
+import functools
 from collections.abc import Callable, Mapping
 
 from . import config
@@ -37,6 +38,13 @@ def run(environ: Mapping[str, str]) -> int:
         rows.append(("API URL", "-", "error: needs a valid region"))
     show("auth URL", lambda: config.auth_url(environ))
     show("API token", lambda: config.api_token(environ), secret=True)
+    for name, variable, resolve, secret in (
+            ("GitLab user", config.GITLAB_USER_VARIABLE, config.gitlab_user, False),
+            ("GitLab token", config.GITLAB_TOKEN_VARIABLE, config.gitlab_token, True)):
+        if environ.get(variable):
+            show(name, functools.partial(resolve, environ), secret)
+        else:
+            rows.append((name, "-", f"not set; only deploy --gitlab needs {variable}"))
 
     width = [max(len(row[i]) for row in rows) for i in (0, 1)]
     for name, value, source in rows:

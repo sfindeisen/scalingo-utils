@@ -13,6 +13,8 @@ DEFAULT_REGION = "osc-fr1"
 DEFAULT_AUTH_URL = "https://auth.scalingo.com"
 DEFAULT_TOKEN_FILE = "~/.config/scalingo/api-token"
 MAX_TOKEN_FILE_BYTES = 1024
+GITLAB_USER_VARIABLE = "GITLAB_DEPLOY_USER"
+GITLAB_TOKEN_VARIABLE = "GITLAB_DEPLOY_TOKEN"
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,24 @@ def api_token(environ: Mapping[str, str]) -> Setting:
     token_file = Path(_variable(environ, "SCALINGO_API_TOKEN_FILE",
                                 DEFAULT_TOKEN_FILE).value).expanduser()
     return Setting(read_token(token_file), f"file {token_file}")
+
+
+def gitlab_user(environ: Mapping[str, str]) -> Setting:
+    return _required(environ, GITLAB_USER_VARIABLE, rules.GITLAB_USER)
+
+
+def gitlab_token(environ: Mapping[str, str]) -> Setting:
+    return _required(environ, GITLAB_TOKEN_VARIABLE, rules.GITLAB_TOKEN)
+
+
+def _required(environ: Mapping[str, str], name: str, rule: rules.Rule) -> Setting:
+    """A variable without a default; its value is never echoed."""
+    value = environ.get(name)
+    if not value:
+        raise UsageError(f"{name} is not set; deploy --gitlab needs it")
+    if not rule.accepts(value):
+        raise UsageError(f"{name} is not valid")
+    return Setting(value, name)
 
 
 def _variable(environ: Mapping[str, str], name: str, default: str) -> Setting:

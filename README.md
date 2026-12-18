@@ -44,6 +44,34 @@ With `--dry-run`, the commit is packed and the API token and the app are
 checked with read-only requests; then the command prints what it would
 upload and deploy, and stops. Nothing changes on Scalingo.
 
+### From a private GitLab repository
+
+```
+scalingo-utils deploy --gitlab https://gitlab.com/group/project.git APP [REF]
+```
+
+Deploys `REF` of a GitLab repository instead of the local one; there need
+not be a local clone. `REF` is a branch or tag, by default the default
+branch. The commit is fetched into a temporary repository with a GitLab
+deploy token, packed and deployed as above; Scalingo gets no access to
+GitLab.
+
+Create the token in the GitLab project under Settings, Repository, Deploy
+tokens, with the `read_repository` scope only, and put its username and the
+token in the environment:
+
+| Variable | Meaning |
+| --- | --- |
+| `GITLAB_DEPLOY_USER` | Username of the deploy token, such as `gitlab+deploy-token-42` |
+| `GITLAB_DEPLOY_TOKEN` | The deploy token |
+
+The token reaches git through the environment, never on a command line,
+and is sent to the given URL only: for this fetch, your git configuration
+and credential helpers are ignored, redirects are not followed and only
+HTTPS is allowed. This needs git 2.31 or later.
+
+### Permissions
+
 The token's user needs a role on the app that may deploy. Scalingo's
 "Limited Collaborator" role may not be enough; use "Collaborator" if
 starting the deployment fails with HTTP 403.
@@ -77,10 +105,12 @@ last characters only. Nothing is sent over the network. The exit status is
 2 if a setting is unusable, for example a token file that others can read.
 
 ```
-region     osc-fr1                           default
-API URL    https://api.osc-fr1.scalingo.com  default
-auth URL   https://auth.scalingo.com         default
-API token  tk-us-...Xy7Q                     file /home/me/.config/scalingo/api-token
+region        osc-fr1                           default
+API URL       https://api.osc-fr1.scalingo.com  default
+auth URL      https://auth.scalingo.com         default
+API token     tk-us-...Xy7Q                     file /home/me/.config/scalingo/api-token
+GitLab user   -                                 not set; only deploy --gitlab needs GITLAB_DEPLOY_USER
+GitLab token  -                                 not set; only deploy --gitlab needs GITLAB_DEPLOY_TOKEN
 ```
 
 ## API token
@@ -120,6 +150,8 @@ the default file.
 | `SCALINGO_REGION` | Region of the app: `osc-fr1` or `osc-secnum-fr1` | `osc-fr1` |
 | `SCALINGO_API_URL` | Regional API, `https://HOST` without a path | `https://api.$SCALINGO_REGION.scalingo.com` |
 | `SCALINGO_AUTH_URL` | Authentication API, `https://HOST` without a path | `https://auth.scalingo.com` |
+| `GITLAB_DEPLOY_USER` | Username of a GitLab deploy token, for `deploy --gitlab` | not set |
+| `GITLAB_DEPLOY_TOKEN` | The GitLab deploy token, for `deploy --gitlab` | not set |
 
 ## Development
 

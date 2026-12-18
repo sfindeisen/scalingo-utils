@@ -1,7 +1,12 @@
+import base64
 import contextlib
 import io
+import os
+import subprocess
 import tarfile
+import tempfile
 import unittest
+from unittest import mock
 
 from scalingo_utils import deploy
 from scalingo_utils.api import Client
@@ -113,6 +118,79 @@ class DeployTest(GitRepoTestCase):
         self.assertIn("Git LFS", err)
         self.assertIn("submodules", err)
         self.assertIn("uncommitted changes", err)
+
+
+class GitLabDeployTest(GitRepoTestCase):
+    """Deploys from the test repository as if it were on GitLab, fetching
+    over file:// instead of HTTPS, from a directory outside any repository."""
+
+    TOKEN = "gldt-secret0123456789abcd"
+
+    def setUp(self):
+        super().setUp()
+        protocols = mock.patch.object(deploy, "GITLAB_PROTOCOLS", "file")
+        protocols.start()
+        self.addCleanup(protocols.stop)
+        elsewhere = tempfile.TemporaryDirectory()
+        self.addCleanup(elsewhere.cleanup)
+        os.chdir(elsewhere.name)
+        self.source = deploy.GitLabSource(f"file://{self.repo}", "gitlab+deploy-token-42",
+                                          self.TOKEN)
+
+    def deploy(self, fake, ref="HEAD"):
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            return deploy.run(Client(CONFIG, fake), APP, ref, gitlab=self.source,
+                              sleep=lambda _: None)
+
+    def test_deploys_the_default_branch(self):
+        fake = FakeScalingo()
+        self.assertEqual(self.deploy(fake), 0)
+        self.assertEqual(fake.deployment_request["deployment"]["git_ref"],
+                         self.git("rev-parse", "HEAD"))
+        with tarfile.open(fileobj=io.BytesIO(fake.uploaded), mode="r:gz") as archive:
+            self.assertEqual(archive.extractfile("app/README").read(), b"v2\n")
+
+    def test_deploys_a_tag(self):
+        fake = FakeScalingo()
+        self.deploy(fake, "v1")
+        self.assertEqual(fake.deployment_request["deployment"]["git_ref"],
+                         self.git("rev-parse", "v1^{commit}"))
+
+    def test_unknown_ref(self):
+        fake = FakeScalingo()
+        with self.assertRaisesRegex(ScalingoError, "read_repository"):
+            self.deploy(fake, "nosuchref")
+        self.assertEqual(fake.requests, [])
+
+    def test_token_is_not_on_any_command_line(self):
+        with mock.patch("subprocess.run", wraps=subprocess.run) as run:
+            self.deploy(FakeScalingo())
+        header = base64.b64encode(f"gitlab+deploy-token-42:{self.TOKEN}".encode()).decode()
+        for call in run.call_args_list:
+            command = " ".join(call.args[0])
+            self.assertNotIn(self.TOKEN, command)
+            self.assertNotIn(header, command)
+
+
+class GitLabEnvironmentTest(unittest.TestCase):
+    def test_sends_the_token_to_the_url_only(self):
+        source = deploy.GitLabSource("https://gitlab.test/g/p.git", "user", "gldt-secret0123")
+        with mock.patch.dict(os.environ, {"GIT_TRACE_CURL": "1", "GIT_ASKPASS": "/bin/x",
+                                          "GIT_CONFIG_PARAMETERS": "'http.proxy'='x'",
+                                          "HOME": "/home/test"}):
+            env = deploy.gitlab_environment(source)
+        self.assertEqual(env["GIT_CONFIG_KEY_0"], "http.extraHeader")
+        self.assertEqual(env["GIT_CONFIG_VALUE_0"], "Authorization: Basic "
+                         + base64.b64encode(b"user:gldt-secret0123").decode())
+        self.assertEqual((env["GIT_CONFIG_KEY_1"], env["GIT_CONFIG_VALUE_1"]),
+                         ("http.followRedirects", "false"))
+        self.assertEqual(env["GIT_ALLOW_PROTOCOL"], "https")
+        self.assertEqual(env["GIT_CONFIG_GLOBAL"], os.devnull)
+        self.assertEqual(env["GIT_TERMINAL_PROMPT"], "0")
+        for name in ("GIT_TRACE_CURL", "GIT_ASKPASS", "GIT_CONFIG_PARAMETERS"):
+            self.assertNotIn(name, env)
+        self.assertEqual(env["HOME"], "/home/test")
 
 
 if __name__ == "__main__":

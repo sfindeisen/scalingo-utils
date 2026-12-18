@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scalingo_utils.config import load_config
+from scalingo_utils.config import gitlab_token, gitlab_user, load_config
 from scalingo_utils.errors import UsageError
 
 TOKEN = "tk-us-0123456789abcdef"
@@ -63,6 +63,17 @@ class ConfigTest(unittest.TestCase):
         with self.assertRaises(UsageError) as caught:
             load_config({**self.env, "SCALINGO_API_TOKEN": bad})
         self.assertNotIn(bad, str(caught.exception))
+
+    def test_gitlab_credentials(self):
+        env = {"GITLAB_DEPLOY_USER": "gitlab+deploy-token-42",
+               "GITLAB_DEPLOY_TOKEN": "gldt-0123456789abcdefABCD"}
+        self.assertEqual(gitlab_user(env).value, "gitlab+deploy-token-42")
+        self.assertEqual(gitlab_token(env).value, "gldt-0123456789abcdefABCD")
+        with self.assertRaisesRegex(UsageError, "GITLAB_DEPLOY_TOKEN is not set"):
+            gitlab_token({})
+        with self.assertRaises(UsageError) as caught:
+            gitlab_token({"GITLAB_DEPLOY_TOKEN": "gldt-not a token"})
+        self.assertNotIn("not a token", str(caught.exception))
 
     @unittest.skipIf(os.geteuid() != 0, "only root can give a file away")
     def test_rejects_token_file_of_another_user(self):

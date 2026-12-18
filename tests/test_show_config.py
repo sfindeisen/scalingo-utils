@@ -43,6 +43,17 @@ class ShowConfigTest(unittest.TestCase):
         self.assertIn("SCALINGO_API_TOKEN", out)
         self.assertNotIn("fromtheenvironment", out)
 
+    def test_gitlab_settings_are_optional(self):
+        status, out = self.show(self.env)
+        self.assertEqual(status, 0)
+        self.assertIn("not set; only deploy --gitlab needs GITLAB_DEPLOY_TOKEN", out)
+        status, out = self.show({**self.env, "GITLAB_DEPLOY_USER": "gitlab+deploy-token-42",
+                                 "GITLAB_DEPLOY_TOKEN": "gldt-0123456789abcdefABCD"})
+        self.assertEqual(status, 0)
+        self.assertIn("gitlab+deploy-token-42", out)
+        self.assertIn("gldt-0...ABCD", out)
+        self.assertNotIn("0123456789", out)
+
     def test_reports_problems(self):
         self.token_file.chmod(0o644)
         status, out = self.show({**self.env, "SCALINGO_REGION": "Osc"})

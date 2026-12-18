@@ -5,7 +5,7 @@ import os
 import sys
 from collections.abc import Callable
 
-from . import __version__, deploy, logs, rules, show_config
+from . import __version__, config, deploy, logs, rules, show_config
 from .api import Client
 from .config import load_config
 from .console import note
@@ -22,6 +22,8 @@ environment:
   SCALINGO_REGION          osc-fr1 (default) or osc-secnum-fr1
   SCALINGO_API_URL         default: https://api.$SCALINGO_REGION.scalingo.com
   SCALINGO_AUTH_URL        default: https://auth.scalingo.com
+  GITLAB_DEPLOY_USER       username of a GitLab deploy token (deploy --gitlab)
+  GITLAB_DEPLOY_TOKEN      the GitLab deploy token (deploy --gitlab)
 
 API token:
   An ordinary Scalingo API token (tk-us-...), created in the Scalingo
@@ -36,11 +38,12 @@ exit status:
 
 
 DEPLOY_DESCRIPTION = """\
-Pack one commit of the git repository in the current directory with git
-archive, upload it to Scalingo, start an archive deployment and wait for
-the result. Uncommitted changes, untracked files, submodules and Git LFS
-contents are not deployed. On failure, the end of the build output is
-shown. The deployment ID is printed on stdout; progress goes to stderr.
+Pack one commit of the git repository in the current directory, or of a
+GitLab repository with --gitlab, with git archive; upload it to Scalingo,
+start an archive deployment and wait for the result. Uncommitted changes,
+untracked files, submodules and Git LFS contents are not deployed. On
+failure, the end of the build output is shown. The deployment ID is printed
+on stdout; progress goes to stderr.
 """
 
 SHOW_CONFIG_DESCRIPTION = """\
@@ -85,7 +88,7 @@ def build_parser() -> argparse.ArgumentParser:
     app_name = checked(rules.APP_NAME, "app name")
 
     deploy_parser = commands.add_parser(
-        "deploy", help="deploy a commit of the current git repository",
+        "deploy", help="deploy a commit of the local or a GitLab repository",
         description=DEPLOY_DESCRIPTION,
         epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter)
     deploy_parser.add_argument("app", metavar="APP", type=app_name,
@@ -97,6 +100,12 @@ def build_parser() -> argparse.ArgumentParser:
                                help="pack the commit and check the token and the "
                                     "app, then print what would be done; nothing "
                                     "is uploaded or deployed")
+    deploy_parser.add_argument("--gitlab", metavar="REPO_URL",
+                               type=checked(rules.GITLAB_REPO_URL, "GitLab repository URL"),
+                               help="deploy REF of this GitLab repository instead of "
+                                    "the local one, such as https://gitlab.com/group/"
+                                    "project.git; REF defaults to its default branch. "
+                                    "Needs GITLAB_DEPLOY_USER and GITLAB_DEPLOY_TOKEN")
     deploy_parser.add_argument("--no-wait", action="store_true",
                                help="exit once the deployment has started")
     deploy_parser.add_argument("-t", "--timeout", metavar="SECONDS",
@@ -106,7 +115,7 @@ def build_parser() -> argparse.ArgumentParser:
                                     "continues after it")
     deploy_parser.set_defaults(command=lambda args: deploy.run(
         connect(), args.app, args.ref, wait=not args.no_wait, timeout=args.timeout,
-        dry_run=args.dry_run))
+        dry_run=args.dry_run, gitlab=gitlab_source(args.gitlab)))
 
     logs_parser = commands.add_parser(
         "logs", help="print the most recent log lines of an app",
@@ -137,6 +146,15 @@ def build_parser() -> argparse.ArgumentParser:
 def connect() -> Client:
     """A client for the configuration in the environment."""
     return Client(load_config(os.environ))
+
+
+def gitlab_source(url: str | None) -> deploy.GitLabSource | None:
+    """The GitLab repository to deploy from, with the deploy token from the
+    environment; None to deploy from the local repository."""
+    if url is None:
+        return None
+    return deploy.GitLabSource(url, config.gitlab_user(os.environ).value,
+                               config.gitlab_token(os.environ).value)
 
 
 def main(argv: list[str] | None = None) -> int:

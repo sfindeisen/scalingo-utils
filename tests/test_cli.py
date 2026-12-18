@@ -36,7 +36,9 @@ class ArgumentsTest(unittest.TestCase):
                      ["deploy", "--timeout", "59", APP], ["deploy", "--timeout", "1e3", APP],
                      ["deploy", APP, "a", "b"], ["bogus"], ["logs"],
                      ["logs", "-n", "0", APP], ["logs", "-n", "100001", APP],
-                     ["logs", "--filter", "web worker", APP]]:
+                     ["logs", "--filter", "web worker", APP],
+                     ["deploy", "--gitlab", "http://gitlab.test/g/p.git", APP],
+                     ["deploy", "--gitlab", "https://u:p@gitlab.test/g/p.git", APP]]:
             with self.subTest(argv=argv):
                 self.assertEqual(run(argv)[0], EXIT_USAGE)
 
@@ -69,6 +71,15 @@ class MainTest(GitRepoTestCase):
         status, out, _ = run(["show-config"])
         self.assertEqual(status, EXIT_USAGE)
         self.assertIn("chmod 600", out)
+
+    def test_gitlab_needs_a_deploy_token(self):
+        fake = FakeScalingo()
+        with mock.patch("scalingo_utils.api.send", fake), mock.patch.dict(os.environ):
+            os.environ.pop("GITLAB_DEPLOY_USER", None)
+            status, _, err = run(["deploy", "--gitlab", "https://gitlab.test/g/p.git", APP])
+        self.assertEqual(status, EXIT_USAGE)
+        self.assertIn("GITLAB_DEPLOY_USER is not set", err)
+        self.assertEqual(fake.requests, [])
 
     def test_configuration_error(self):
         self.token_file.chmod(0o644)
