@@ -33,8 +33,19 @@ def load_config(environ: Mapping[str, str]) -> Config:
     for name, url in (("SCALINGO_API_URL", api_url), ("SCALINGO_AUTH_URL", auth_url)):
         if not rules.BASE_URL.accepts(url):
             raise UsageError(f"{name} must be https://HOST[:PORT] without a path")
+    return Config(region, api_url, auth_url, api_token(environ))
+
+
+def api_token(environ: Mapping[str, str]) -> str:
+    """The token from SCALINGO_API_TOKEN if it is set, otherwise from the
+    token file."""
+    token = environ.get("SCALINGO_API_TOKEN")
+    if token:
+        if not rules.API_TOKEN.accepts(token):
+            raise UsageError("SCALINGO_API_TOKEN must hold one API token")
+        return token
     token_file = environ.get("SCALINGO_API_TOKEN_FILE") or DEFAULT_TOKEN_FILE
-    return Config(region, api_url, auth_url, read_token(Path(token_file).expanduser()))
+    return read_token(Path(token_file).expanduser())
 
 
 def read_token(path: Path) -> str:

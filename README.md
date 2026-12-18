@@ -76,6 +76,11 @@ mkdir -p ~/.config/scalingo
 Paste the token, press Enter, then Ctrl-D. A token file that group or
 others can access is refused.
 
+Where a file is impractical, as in CI jobs, put the token in the
+`SCALINGO_API_TOKEN` environment variable instead; it takes precedence over
+the file. Other processes of the same user can read environment variables,
+so on a workstation prefer the file.
+
 Scalingo tokens have no scopes: a token can do everything its user can do,
 on every app that user can access. To limit the damage a leaked token can
 do, create a separate Scalingo user, invite it as a collaborator on the
@@ -88,6 +93,7 @@ the default file.
 
 | Variable | Meaning | Default |
 | --- | --- | --- |
+| `SCALINGO_API_TOKEN` | The API token; takes precedence over the file | not set |
 | `SCALINGO_API_TOKEN_FILE` | File holding the API token on one line | `~/.config/scalingo/api-token` |
 | `SCALINGO_REGION` | Region of the app: `osc-fr1` or `osc-secnum-fr1` | `osc-fr1` |
 | `SCALINGO_API_URL` | Regional API, `https://HOST` without a path | `https://api.$SCALINGO_REGION.scalingo.com` |

@@ -53,6 +53,17 @@ class ConfigTest(unittest.TestCase):
             with self.subTest(content=content), self.assertRaises(UsageError):
                 load_config(self.env)
 
+    def test_token_from_environment_takes_precedence(self):
+        self.token_file.unlink()
+        other = "tk-us-fromtheenvironment0"
+        self.assertEqual(load_config({**self.env, "SCALINGO_API_TOKEN": other}).token, other)
+
+    def test_rejects_malformed_token_in_environment(self):
+        bad = "tk-us-not a token"
+        with self.assertRaises(UsageError) as caught:
+            load_config({**self.env, "SCALINGO_API_TOKEN": bad})
+        self.assertNotIn(bad, str(caught.exception))
+
     @unittest.skipIf(os.geteuid() != 0, "only root can give a file away")
     def test_rejects_token_file_of_another_user(self):
         os.chown(self.token_file, 65534, -1)

@@ -16,6 +16,7 @@ EXIT_INTERRUPTED = 130
 
 EPILOG = """\
 environment:
+  SCALINGO_API_TOKEN       the API token; takes precedence over the file
   SCALINGO_API_TOKEN_FILE  file holding the API token on one line, readable
                            by you only (default: ~/.config/scalingo/api-token)
   SCALINGO_REGION          osc-fr1 (default) or osc-secnum-fr1
