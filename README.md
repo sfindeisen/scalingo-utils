@@ -100,7 +100,3 @@ Run the tests, which need no network access:
 ```
 python3 -m unittest
 ```
-
-## License
-
-MIT; see [LICENSE](LICENSE).
