@@ -16,6 +16,38 @@ or `python3 -m pip install --user .`. Both install a `scalingo-utils`
 command. Without installing, run `python3 -m scalingo_utils` from this
 directory.
 
+## API token
+
+The tools authenticate with an ordinary Scalingo API token (it starts with
+`tk-us-`), created in the Scalingo dashboard on the API tokens page of your
+profile. Store it in `~/.config/scalingo/api-token`, readable by you only;
+this way it never reaches your shell history:
+
+```
+mkdir -p ~/.config/scalingo
+(umask 077 && cat > ~/.config/scalingo/api-token)
+```
+
+Paste the token, press Enter, then Ctrl-D. A token file that group or
+others can access is refused.
+
+Scalingo tokens have no scopes: a token can do everything its user can do,
+on every app that user can access. To limit the damage a leaked token can
+do, create a separate Scalingo user, invite it as a collaborator on the
+apps it needs only, and create the token as that user.
+
+## Environment
+
+Nothing has to be set for an app in the `osc-fr1` region with the token in
+the default file.
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `SCALINGO_API_TOKEN_FILE` | File holding the API token on one line | `~/.config/scalingo/api-token` |
+| `SCALINGO_REGION` | Region of the app: `osc-fr1` or `osc-secnum-fr1` | `osc-fr1` |
+| `SCALINGO_API_URL` | Regional API, `https://HOST` without a path | `https://api.$SCALINGO_REGION.scalingo.com` |
+| `SCALINGO_AUTH_URL` | Authentication API, `https://HOST` without a path | `https://auth.scalingo.com` |
+
 ## Development
 
 Run the tests, which need no network access:
