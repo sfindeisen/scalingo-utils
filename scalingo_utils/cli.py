@@ -93,8 +93,8 @@ def build_parser() -> argparse.ArgumentParser:
                                help="how long to wait for the result, 60 to 86400 "
                                     "(default: %(default)s); the deployment "
                                     "continues after it")
-    deploy_parser.set_defaults(command=lambda client, args: deploy.run(
-        client, args.app, args.ref, wait=not args.no_wait, timeout=args.timeout))
+    deploy_parser.set_defaults(command=lambda args: deploy.run(
+        connect(), args.app, args.ref, wait=not args.no_wait, timeout=args.timeout))
 
     logs_parser = commands.add_parser(
         "logs", help="print the most recent log lines of an app",
@@ -111,16 +111,20 @@ def build_parser() -> argparse.ArgumentParser:
                              help="only lines of one container (web-1), one "
                                   "container type (web), or types matching a "
                                   "simple pattern (web|worker)")
-    logs_parser.set_defaults(command=lambda client, args: logs.run(
-        client, args.app, args.lines, args.filter))
+    logs_parser.set_defaults(command=lambda args: logs.run(
+        connect(), args.app, args.lines, args.filter))
     return parser
+
+
+def connect() -> Client:
+    """A client for the configuration in the environment."""
+    return Client(load_config(os.environ))
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        client = Client(load_config(os.environ))
-        return args.command(client, args)
+        return args.command(args)
     except UsageError as err:
         note(f"error: {err}")
         return EXIT_USAGE
