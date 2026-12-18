@@ -1,9 +1,11 @@
 """The deploy command: pack one commit with git archive, upload it to
 Scalingo, start an archive deployment and wait for its result."""
 
+import io
 import random
 import subprocess
 import sys
+import tarfile
 import time
 from collections.abc import Callable
 
@@ -23,12 +25,14 @@ EXIT_TIMEOUT = 3
 
 
 def run(client: Client, app: str, ref: str, *, wait: bool = True,
-        timeout: int = DEFAULT_TIMEOUT,
+        timeout: int = DEFAULT_TIMEOUT, dry_run: bool = False,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic) -> int:
     commit = resolve_commit(ref)
     warn_about_content(commit)
     archive = pack(commit)
+    if dry_run:
+        return simulate(client, app, commit, archive, wait, timeout)
 
     source = client.post_json("creating an upload URL", "/v1/sources")
     upload_url = string_field(source, "source", "upload_url", rule=rules.SIGNED_URL)
@@ -58,6 +62,23 @@ def run(client: Client, app: str, ref: str, *, wait: bool = True,
         return EXIT_FAILED
     note(f"deployed {commit[:12]} to {app}")
     print(deployment)
+    return 0
+
+
+def simulate(client: Client, app: str, commit: str, archive: bytes,
+             wait: bool, timeout: int) -> int:
+    """Check what can be checked without changing anything on Scalingo,
+    and print what a real run would do."""
+    data = client.get_json("checking the app", f"/v1/apps/{app}")
+    string_field(data, "app", "name", rule=rules.APP_NAME)
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
+        files = sum(member.isfile() for member in tar)
+    note("dry run: the API token works and the app exists; nothing was uploaded or deployed")
+    print(f"would upload commit {commit}: {files} file{'' if files == 1 else 's'}, "
+          f"{len(archive)} bytes")
+    print(f"would start an archive deployment of it to {app}")
+    if wait:
+        print(f"would wait up to {timeout}s for the result")
     return 0
 
 

@@ -93,6 +93,10 @@ def build_parser() -> argparse.ArgumentParser:
     deploy_parser.add_argument("ref", metavar="REF", nargs="?", default="HEAD",
                                type=checked(rules.GIT_REF, "git revision"),
                                help="branch, tag or commit to deploy (default: HEAD)")
+    deploy_parser.add_argument("--dry-run", action="store_true",
+                               help="pack the commit and check the token and the "
+                                    "app, then print what would be done; nothing "
+                                    "is uploaded or deployed")
     deploy_parser.add_argument("--no-wait", action="store_true",
                                help="exit once the deployment has started")
     deploy_parser.add_argument("-t", "--timeout", metavar="SECONDS",
@@ -101,7 +105,8 @@ def build_parser() -> argparse.ArgumentParser:
                                     "(default: %(default)s); the deployment "
                                     "continues after it")
     deploy_parser.set_defaults(command=lambda args: deploy.run(
-        connect(), args.app, args.ref, wait=not args.no_wait, timeout=args.timeout))
+        connect(), args.app, args.ref, wait=not args.no_wait, timeout=args.timeout,
+        dry_run=args.dry_run))
 
     logs_parser = commands.add_parser(
         "logs", help="print the most recent log lines of an app",

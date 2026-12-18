@@ -71,6 +71,8 @@ class FakeScalingo:
             return self._status()
         if route == ("GET", f"/v1/apps/{APP}/deployments/{DEPLOYMENT}/output"):
             return Response(200, {}, BUILD_OUTPUT)
+        if route == ("GET", f"/v1/apps/{APP}"):
+            return answer(200, {"app": {"id": "app-1", "name": APP}})
         if route == ("GET", f"/v1/apps/{APP}/logs"):
             return answer(200, self.logs_answer)
         return answer(404, {"error": "not found"})

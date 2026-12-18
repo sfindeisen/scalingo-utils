@@ -19,7 +19,7 @@ directory.
 ## Deploy
 
 ```
-scalingo-utils deploy [--no-wait] [--timeout SECONDS] APP [REF]
+scalingo-utils deploy [--dry-run] [--no-wait] [--timeout SECONDS] APP [REF]
 ```
 
 Deploys one commit of the git repository in the current directory: `REF`,
@@ -39,6 +39,10 @@ scalingo-utils deploy my-app
 scalingo-utils deploy my-app v1.4.2
 SCALINGO_REGION=osc-secnum-fr1 scalingo-utils deploy my-app
 ```
+
+With `--dry-run`, the commit is packed and the API token and the app are
+checked with read-only requests; then the command prints what it would
+upload and deploy, and stops. Nothing changes on Scalingo.
 
 The token's user needs a role on the app that may deploy. Scalingo's
 "Limited Collaborator" role may not be enough; use "Collaborator" if

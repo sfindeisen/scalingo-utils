@@ -56,6 +56,21 @@ class DeployTest(GitRepoTestCase):
         self.assertEqual((status, out), (0, f"{DEPLOYMENT}\n"))
         self.assertFalse([u for u in fake.urls("GET") if DEPLOYMENT in u])
 
+    def test_dry_run_changes_nothing(self):
+        fake = FakeScalingo()
+        status, out, err, _ = self.deploy(fake, dry_run=True)
+        self.assertEqual(status, 0)
+        self.assertIn(f"would upload commit {self.git('rev-parse', 'HEAD')}: 1 file,", out)
+        self.assertIn(f"to {APP}", out)
+        self.assertIn("nothing was uploaded", err)
+        self.assertEqual(fake.urls("PUT"), [])
+        self.assertEqual([u for u in fake.urls("POST") if "/tokens/" not in u], [])
+
+    def test_dry_run_checks_the_app(self):
+        with (self.assertRaisesRegex(ApiError, "HTTP 404"),
+              contextlib.redirect_stderr(io.StringIO())):
+            deploy.run(Client(CONFIG, FakeScalingo()), "other-app", "HEAD", dry_run=True)
+
     def test_retries_transient_errors(self):
         fake = FakeScalingo([(503, None), (429, 7), TransportError, "success"])
         status, _, err, clock = self.deploy(fake)
