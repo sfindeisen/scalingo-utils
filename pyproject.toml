@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scalingo-utils"
+dynamic = ["version"]
+description = "Deploy to Scalingo and read app logs through the Scalingo API"
+readme = "README.md"
+requires-python = ">=3.11"
+
+[project.scripts]
+scalingo-utils = "scalingo_utils.cli:main"
+
+[tool.setuptools]
+packages = ["scalingo_utils"]
+
+[tool.setuptools.dynamic]
+version = {attr = "scalingo_utils.__version__"}
