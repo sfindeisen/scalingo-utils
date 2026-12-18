@@ -23,29 +23,58 @@ class Config:
     token: str = field(repr=False)
 
 
+@dataclass(frozen=True)
+class Setting:
+    """A setting's value and where it came from."""
+    value: str = field(repr=False)
+    source: str
+
+
 def load_config(environ: Mapping[str, str]) -> Config:
     """Read the configuration; an empty variable counts as unset."""
-    region = environ.get("SCALINGO_REGION") or DEFAULT_REGION
-    if not rules.REGION.accepts(region):
-        raise UsageError(f"invalid SCALINGO_REGION: {region!r}")
-    api_url = environ.get("SCALINGO_API_URL") or f"https://api.{region}.scalingo.com"
-    auth_url = environ.get("SCALINGO_AUTH_URL") or DEFAULT_AUTH_URL
-    for name, url in (("SCALINGO_API_URL", api_url), ("SCALINGO_AUTH_URL", auth_url)):
-        if not rules.BASE_URL.accepts(url):
-            raise UsageError(f"{name} must be https://HOST[:PORT] without a path")
-    return Config(region, api_url, auth_url, api_token(environ))
+    region_ = region(environ).value
+    return Config(region_, api_url(environ, region_).value, auth_url(environ).value,
+                  api_token(environ).value)
 
 
-def api_token(environ: Mapping[str, str]) -> str:
+def region(environ: Mapping[str, str]) -> Setting:
+    setting = _variable(environ, "SCALINGO_REGION", DEFAULT_REGION)
+    if not rules.REGION.accepts(setting.value):
+        raise UsageError(f"invalid SCALINGO_REGION: {setting.value!r}")
+    return setting
+
+
+def api_url(environ: Mapping[str, str], region_: str) -> Setting:
+    return _base_url(environ, "SCALINGO_API_URL", f"https://api.{region_}.scalingo.com")
+
+
+def auth_url(environ: Mapping[str, str]) -> Setting:
+    return _base_url(environ, "SCALINGO_AUTH_URL", DEFAULT_AUTH_URL)
+
+
+def api_token(environ: Mapping[str, str]) -> Setting:
     """The token from SCALINGO_API_TOKEN if it is set, otherwise from the
     token file."""
     token = environ.get("SCALINGO_API_TOKEN")
     if token:
         if not rules.API_TOKEN.accepts(token):
             raise UsageError("SCALINGO_API_TOKEN must hold one API token")
-        return token
-    token_file = environ.get("SCALINGO_API_TOKEN_FILE") or DEFAULT_TOKEN_FILE
-    return read_token(Path(token_file).expanduser())
+        return Setting(token, "SCALINGO_API_TOKEN")
+    token_file = Path(_variable(environ, "SCALINGO_API_TOKEN_FILE",
+                                DEFAULT_TOKEN_FILE).value).expanduser()
+    return Setting(read_token(token_file), f"file {token_file}")
+
+
+def _variable(environ: Mapping[str, str], name: str, default: str) -> Setting:
+    value = environ.get(name)
+    return Setting(value, name) if value else Setting(default, "default")
+
+
+def _base_url(environ: Mapping[str, str], name: str, default: str) -> Setting:
+    setting = _variable(environ, name, default)
+    if not rules.BASE_URL.accepts(setting.value):
+        raise UsageError(f"{name} must be https://HOST[:PORT] without a path")
+    return setting
 
 
 def read_token(path: Path) -> str:
