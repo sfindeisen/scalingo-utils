@@ -100,3 +100,6 @@ Run the tests, which need no network access:
 ```
 python3 -m unittest
 ```
+
+GitHub Actions runs them on Python 3.11 and the newest Python for every
+push and pull request to `master`.
